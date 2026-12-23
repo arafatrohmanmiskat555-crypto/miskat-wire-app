@@ -1,0 +1,18 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mwRim" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D946EF"/>
+      <stop offset="50%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+    <linearGradient id="mwAccent" x1="16" y1="22" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E879F9"/>
+      <stop offset="55%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#060814" stroke="url(#mwRim)" stroke-width="3"/>
+  <path d="M22 20L25.5 13L32 17.5L38.5 13L42 20H22Z" fill="url(#mwAccent)" stroke="#F8FAFC" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M16 44V26L25 36L32 26L39 36L48 26V44" stroke="#F8FAFC" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M28 29L35 44L41.5 34L48 44V26" stroke="url(#mwAccent)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

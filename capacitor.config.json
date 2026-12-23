@@ -1,0 +1,17 @@
+{
+  "appId": "com.miskatwire.chat",
+  "appName": "MISKAT WIRE",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#07051A",
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

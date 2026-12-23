@@ -1,0 +1,6 @@
+{
+  "name": "Mishkat Wire Chat",
+  "description": "Bangladeshi phone-verified real-time messaging, WebRTC audio/video calling, privacy-controlled 24h stories, and document sharing.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
