@@ -1,15 +1,17 @@
+
 name: Build MISKAT WIRE APK
 
 on:
   push:
     branches:
       - main
+
   workflow_dispatch:
     inputs:
       server_url:
-        description: 'Live published MISKAT WIRE URL (e.g. https://your-app.run.app)'
+        description: "Live MISKAT WIRE URL"
         required: true
-        default: 'https://ais-pre-i554vvxtxnpuiq4exnal2i-243572886018.asia-east1.run.app'
+        default: "https://ais-pre-i554vvxtxnpuiq4exnal2i-243572886018.asia-east1.run.app"
         type: string
 
 permissions:
@@ -17,97 +19,130 @@ permissions:
 
 jobs:
   build-apk:
+    name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
+          cache: npm
 
-      - name: Setup Java 17 (Capacitor 6)
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "17"
 
-      - name: Verify pre-installed Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
+
+      - name: Verify Android SDK
         run: |
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "$SDKMGR" ]; then
-            yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
-            "$SDKMGR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
-          fi
-          ls -la "$SDK_ROOT/platforms" || true
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          adb version
+          sdkmanager --list_installed
 
-      - name: Install app dependencies
+      - name: Install dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build web assets (dist)
+      - name: Build web assets
         run: npm run build
 
-      - name: Inject live server URL into Capacitor config
+      - name: Configure server URL
         env:
           SERVER_URL: ${{ github.event.inputs.server_url || 'https://ais-pre-i554vvxtxnpuiq4exnal2i-243572886018.asia-east1.run.app' }}
         run: |
-          node -e "
-            const fs = require('fs');
-            const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
-            const url = (process.env.SERVER_URL || '').trim().replace(/\/+$/, '');
-            if (url) {
-              cfg.server = {
-                ...cfg.server,
-                url,
-                androidScheme: 'https',
-                cleartext: url.startsWith('http://'),
-                allowNavigation: ['*']
-              };
-            }
-            fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));
-            console.log('Configured Capacitor server.url =', cfg.server.url);
-          "
+          node <<'NODE'
+          const fs = require('fs');
 
-      - name: Install Capacitor CLI, Android, App & Push plugins
+          const file = 'capacitor.config.json';
+
+          if (!fs.existsSync(file)) {
+            throw new Error('capacitor.config.json not found');
+          }
+
+          const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+          const url = process.env.SERVER_URL.trim().replace(/\/+$/, '');
+
+          if (!url.startsWith('https://') && !url.startsWith('http://')) {
+            throw new Error('Invalid server URL');
+          }
+
+          cfg.server = {
+            ...cfg.server,
+            url,
+            androidScheme: 'https',
+            cleartext: url.startsWith('http://'),
+            allowNavigation: ['*']
+          };
+
+          fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
+
+          console.log('Server URL configured:', url);
+          NODE
+
+      - name: Install Capacitor
         run: |
-          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/push-notifications@6
+          npm install --no-save --legacy-peer-deps \
+            @capacitor/core@6 \
+            @capacitor/cli@6 \
+            @capacitor/android@6 \
+            @capacitor/app@6 \
+            @capacitor/push-notifications@6
+
+      - name: Add Android platform
+        run: |
           rm -rf android
           npx cap add android
 
-      - name: Copy google-services.json if provided in GitHub Secrets
+      - name: Configure Firebase
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+            echo "Firebase configuration copied from repository"
+          elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-            echo "Saved android/app/google-services.json (FCM enabled)"
+            echo "Firebase configuration copied from secret"
           else
-            echo "No GOOGLE_SERVICES_JSON secret set (skipping optional FCM config)"
+            echo "Firebase config not found; skipping optional FCM setup"
           fi
 
-      - name: Patch Android native notifications, PiP & foreground call service
-        run: node apk-build/patch-android.mjs
+      - name: Patch Android project
+        run: |
+          if [ -f apk-build/patch-android.mjs ]; then
+            node apk-build/patch-android.mjs
+          else
+            echo "ERROR: apk-build/patch-android.mjs not found"
+            exit 1
+          fi
 
-      - name: Copy high-res Android launcher & adaptive icons
+      - name: Copy Android icons
         run: |
           if [ -d apk-build/android-icons ]; then
             cp -rf apk-build/android-icons/* android/app/src/main/res/
-            echo "Copied all density mipmap icons and adaptive icon XMLs"
           elif [ -f public/pwa-512x512.png ]; then
-            for dir in android/app/src/main/res/mipmap-mdpi android/app/src/main/res/mipmap-hdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/mipmap-xxhdpi android/app/src/main/res/mipmap-xxxhdpi; do
-              mkdir -p "$dir"
-              cp public/pwa-512x512.png "$dir/ic_launcher.png"
-              cp public/pwa-512x512.png "$dir/ic_launcher_round.png"
+            for dir in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+              mkdir -p android/app/src/main/res/mipmap-$dir
+              cp public/pwa-512x512.png android/app/src/main/res/mipmap-$dir/ic_launcher.png
+              cp public/pwa-512x512.png android/app/src/main/res/mipmap-$dir/ic_launcher_round.png
             done
           fi
 
-      - name: Sync Capacitor Android project
+      - name: Sync Capacitor
         run: npx cap sync android
 
       - name: Build Android APK
@@ -116,13 +151,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK output
+      - name: Prepare APK
         run: |
           mkdir -p apk-out
           cp android/app/build/outputs/apk/debug/app-debug.apk apk-out/MISKAT-WIRE.apk
           ls -lh apk-out/MISKAT-WIRE.apk
 
-      - name: Upload MISKAT-WIRE.apk artifact
+      - name: Upload MISKAT WIRE APK
         uses: actions/upload-artifact@v4
         with:
           name: MISKAT-WIRE-APK
