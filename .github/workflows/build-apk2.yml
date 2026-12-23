@@ -1,4 +1,3 @@
-
 name: Build MISKAT WIRE APK
 
 on:
@@ -9,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: "Live MISKAT WIRE URL"
+        description: "MISKAT WIRE Live URL"
         required: true
         default: "https://ais-pre-i554vvxtxnpuiq4exnal2i-243572886018.asia-east1.run.app"
         type: string
@@ -21,7 +20,7 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -31,7 +30,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -41,17 +39,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
 
-      - name: Verify Android SDK
+      - name: Install Android SDK packages
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          adb version
-          sdkmanager --list_installed
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -59,7 +51,7 @@ jobs:
       - name: Build web assets
         run: npm run build
 
-      - name: Configure server URL
+      - name: Configure Capacitor Server
         env:
           SERVER_URL: ${{ github.event.inputs.server_url || 'https://ais-pre-i554vvxtxnpuiq4exnal2i-243572886018.asia-east1.run.app' }}
         run: |
@@ -69,16 +61,11 @@ jobs:
           const file = 'capacitor.config.json';
 
           if (!fs.existsSync(file)) {
-            throw new Error('capacitor.config.json not found');
+            throw new Error('capacitor.config.json missing');
           }
 
           const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
-
           const url = process.env.SERVER_URL.trim().replace(/\/+$/, '');
-
-          if (!url.startsWith('https://') && !url.startsWith('http://')) {
-            throw new Error('Invalid server URL');
-          }
 
           cfg.server = {
             ...cfg.server,
@@ -89,13 +76,12 @@ jobs:
           };
 
           fs.writeFileSync(file, JSON.stringify(cfg, null, 2));
-
-          console.log('Server URL configured:', url);
+          console.log('Server URL configured');
           NODE
 
-      - name: Install Capacitor
+      - name: Install Capacitor packages
         run: |
-          npm install --no-save --legacy-peer-deps \
+          npm install --legacy-peer-deps --no-save \
             @capacitor/core@6 \
             @capacitor/cli@6 \
             @capacitor/android@6 \
@@ -113,12 +99,10 @@ jobs:
         run: |
           if [ -f google-services.json ]; then
             cp google-services.json android/app/google-services.json
-            echo "Firebase configuration copied from repository"
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-            echo "Firebase configuration copied from secret"
           else
-            echo "Firebase config not found; skipping optional FCM setup"
+            echo "Firebase configuration not found"
           fi
 
       - name: Patch Android project
@@ -126,11 +110,11 @@ jobs:
           if [ -f apk-build/patch-android.mjs ]; then
             node apk-build/patch-android.mjs
           else
-            echo "ERROR: apk-build/patch-android.mjs not found"
+            echo "Patch file not found"
             exit 1
           fi
 
-      - name: Copy Android icons
+      - name: Copy App Icons
         run: |
           if [ -d apk-build/android-icons ]; then
             cp -rf apk-build/android-icons/* android/app/src/main/res/
@@ -138,7 +122,6 @@ jobs:
             for dir in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
               mkdir -p android/app/src/main/res/mipmap-$dir
               cp public/pwa-512x512.png android/app/src/main/res/mipmap-$dir/ic_launcher.png
-              cp public/pwa-512x512.png android/app/src/main/res/mipmap-$dir/ic_launcher_round.png
             done
           fi
 
@@ -155,9 +138,8 @@ jobs:
         run: |
           mkdir -p apk-out
           cp android/app/build/outputs/apk/debug/app-debug.apk apk-out/MISKAT-WIRE.apk
-          ls -lh apk-out/MISKAT-WIRE.apk
 
-      - name: Upload MISKAT WIRE APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MISKAT-WIRE-APK
